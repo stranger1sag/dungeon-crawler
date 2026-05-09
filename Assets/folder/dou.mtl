@@ -1,0 +1,36 @@
+{
+  "__type__": "cc.Material",
+  "_name": "",
+  "_objFlags": 0,
+  "__editorExtras__": {},
+  "_native": "",
+  "_effectAsset": {
+    "__uuid__": "4d89cc3b-0040-44b4-8083-a60270325925",
+    "__expectedType__": "cc.EffectAsset"
+  },
+  "_techIdx": 0,
+  "_defines": [
+    {}
+  ],
+  "_states": [
+    {
+      "rasterizerState": {},
+      "depthStencilState": {},
+      "blendState": {
+        "targets": [
+          {}
+        ]
+      }
+    }
+  ],
+  "_props": [
+    {
+      "glitchIntensity": 1.43,
+      "rgbShiftAmount": 0.031,
+      "scanlineStrength": 0.74,
+      "scanlineDensity": 730,
+      "pixelOffsetStrength": 0.073,
+      "glitchSpeed": 7.7
+    }
+  ]
+}

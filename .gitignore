@@ -1,0 +1,29 @@
+# Unity generated folders
+Library/
+Temp/
+Logs/
+obj/
+Build/
+Builds/
+
+# Visual Studio / Rider / IDE
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Unity cache
+Assets/AssetStoreTools*
+*.unitypackage
+
+# Project Settings can contain user-specific
+ProjectSettings/ProjectVersion.txt

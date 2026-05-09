@@ -1,0 +1,219 @@
+// Effect Syntax Guide: https://docs.cocos.com/creator/manual/zh/shader/index.html
+
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// Effect Syntax Guide: https://docs.cocos.com/creator/manual/zh/shader/index.html
+
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// Effect Syntax Guide: https://docs.cocos.com/creator/manual/zh/shader/index.html
+
+// Copyright (c) 2017-2020 Xiamen Yaji Software Co., Ltd.
+// 最简兼容版光柱Shader
+
+/** glow-simple.effect **/
+
+CCEffect %{
+  techniques:
+  - name: glow
+    passes:
+    - vert: vs:vert
+
+      frag: fs:frag
+      blendState:
+        targets:
+        - blend: true
+
+          blendSrc: src_alpha
+
+          blendDst: one_minus_src_alpha
+      depthStencilState:      
+          depthTest: false  
+          depthWrite: false 
+      rasterizerState:
+        cullMode: none
+      properties:
+        
+        glitchIntensity:   { value: 0.8, editor: { range: [0.0, 1.5, 0.01] } }
+        
+        rgbShiftAmount:    { value: 0.012, editor: { range: [0.0, 0.05, 0.001] } }
+        
+        scanlineStrength:  { value: 0.4, editor: { range: [0.0, 0.8, 0.01] } }
+        
+        scanlineDensity:   { value: 400.0, editor: { range: [100.0, 800.0, 10.0] } }
+        
+        pixelOffsetStrength: { value: 0.02, editor: { range: [0.0, 0.08, 0.001] } }
+        
+        glitchSpeed:       { value: 2.5, editor: { range: [0.5, 8.0, 0.1] } }
+        
+}%
+
+CCProgram vs %{
+  precision highp float;
+#include <cc-global>
+#if USE_LOCAL
+
+
+
+  #include <builtin/uniforms/cc-local>
+#endif
+in vec3 a_position;
+
+in vec2 a_texCoord;   
+out vec2 uv;
+
+#if USE_LOCAL
+  in vec4 a_color; 
+
+  out vec4 v_color; 
+#endif
+
+
+vec4 vert() {
+
+  vec4 pos = vec4(a_position, 1);
+
+  #if USE_LOCAL
+    pos = cc_matWorld * pos; 
+
+    v_color = a_color;
+  #endif
+
+  pos = cc_matViewProj * pos;
+  uv = a_texCoord;
+  
+  return  pos;
+}
+
+}%
+
+CCProgram fs %{
+  precision highp float;
+  #include <sprite-texture>
+  #include <cc-global> // 添加cc_time支持
+  in vec2 uv;
+
+  // 添加噪声纹理采样器
+  uniform sampler2D noiseTexture;
+
+  uniform UBO {
+    float glitchIntensity;
+    float rgbShiftAmount;
+    float scanlineStrength;
+    float scanlineDensity;
+    float pixelOffsetStrength;
+    float glitchSpeed;
+  };
+
+  // 伪随机函数，输入 vec2 返回 [0,1] 随机值
+  float random(vec2 st) {
+    return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43768.7473123);
+  }
+
+  // 平滑随机噪声 (可选，使故障过渡更自然)
+  float noise(vec2 st) {
+    vec2 i = floor(st);
+    vec2 f = fract(st);
+    float a = random(i);
+    float b = random(i + vec2(1.0, 0.0));
+    float c = random(i + vec2(0.0, 1.0));
+    float d = random(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
+  vec4 frag() {
+    
+    // 采样原始纹理
+    // ========== 1. 随机故障触发与强度计算 ==========
+    // 基于时间的随机种子，使故障随机出现，而不是一直存在
+    float timeSeed = floor(cc_time.x * glitchSpeed);
+    float glitchTrigger = random(vec2(timeSeed, 0.0));   // 0~1 随机跳变
+    // 当随机值大于 0.55 时产生明显故障，否则轻微或无故障；并乘强度系数使故障强度动态变化
+    float glitchActive = step(0.55, glitchTrigger) * random(vec2(timeSeed, 1.0));
+    // 最终故障因子：整体强度控制 * 随机触发强度 (产生忽强忽弱的闪烁感)
+    float glitchFactor = glitchIntensity * glitchActive;
+    // 避免 glitchFactor 过高导致画面过于撕裂，限制最大值 1.2
+    glitchFactor = min(glitchFactor, 1.2);
+    
+    // 为增加局部随机感，再基于 UV 计算一个微扰动因子，使不同区域故障程度略有差异
+    float localGlitch = noise(uv * 15.0 + cc_time.x * 2.0) * 0.5 + 0.5;
+    glitchFactor = glitchFactor * (0.7 + 0.6 * localGlitch);
+    
+    // ========== 2. 像素偏移效果 (水平行偏移/撕裂) ==========
+    // 模拟老电视信号不稳造成的图像水平抖动
+    vec2 uvShifted = uv;
+    if (glitchFactor > 0.05) {
+      // 使用正弦波 + 随机噪声结合，产生自然的偏移曲线
+      float offsetX = sin(uv.y * scanlineDensity * 1.2 + cc_time.x * 25.0) 
+                      * random(vec2(floor(uv.y * 50.0), cc_time.x)) 
+                      * pixelOffsetStrength * glitchFactor;
+      // 叠加高频随机偏移，增强故障感
+      offsetX += (noise(vec2(uv.y * 80.0, cc_time.x * 8.0)) - 0.5) 
+                 * pixelOffsetStrength * glitchFactor * 0.8;
+      uvShifted.x = clamp(uv.x + offsetX, 0.0, 1.0);
+    }
+    
+    // ========== 3. RGB 颜色分离 (基于偏移后的 UV) ==========
+    // 偏移量随时间和位置随机变化，产生流动的色差
+    float shift = rgbShiftAmount * glitchFactor;
+    // 让偏移方向也随机变化 (有时向左有时向右)
+    float shiftDir = sin(cc_time.x * 12.0) * 0.8 + 0.5;
+    shiftDir = mix(1.0, -1.0, shiftDir);
+    // 动态偏移量：基础偏移 + 随机扰动
+    float dynamicShift = shift * (0.8 + 0.4 * noise(vec2(uv.y * 30.0, cc_time.x * 6.0)));
+    dynamicShift = dynamicShift * shiftDir;
+    
+    // 分别采样 RGB 通道，造成色彩错位
+    vec2 uvR = uvShifted + vec2(dynamicShift, 0.0);
+    vec2 uvG = uvShifted;
+    vec2 uvB = uvShifted - vec2(dynamicShift, 0.0);
+    
+    // 边界限制，避免采样到纹理外部产生黑边
+    uvR = clamp(uvR, 0.0, 1.0);
+    uvG = clamp(uvG, 0.0, 1.0);
+    uvB = clamp(uvB, 0.0, 1.0);
+    
+    float r = texture(cc_spriteTexture, uvR).r;
+    float g = texture(cc_spriteTexture, uvG).g;
+    float b = texture(cc_spriteTexture, uvB).b;
+    float alpha = texture(cc_spriteTexture, uvShifted).a; // 使用偏移后 UV 的透明度
+    vec3 color = vec3(r, g, b);
+    
+    // ========== 4. 扫描线效果 ==========
+    // 基于屏幕纵坐标绘制明暗交替的线条，模拟 CRT 扫描线
+    float scanline = 1.0;
+    if (scanlineStrength > 0.0 && glitchFactor > 0.05) {
+      // 使用高密度正弦波，并叠加动态移动效果
+      float scanPos = uv.y * scanlineDensity;
+      // 扫描线强度受故障因子和原强度控制，随机出现时更明显
+      float sStrength = scanlineStrength * (0.5 + 0.5 * glitchFactor);
+      // 动态漂移的扫描线，模拟老电视场同步不稳
+      float wave = sin(scanPos * 3.14159 * 2.0 + cc_time.x * 8.0);
+      scanline = 1.0 - sStrength * (0.5 + 0.5 * wave);
+      // 增加随机噪点感，更接近老电视
+      scanline *= (0.9 + 0.2 * noise(vec2(uv.y * 200.0, cc_time.x * 15.0)));
+      scanline = clamp(scanline, 0.6, 1.0);
+    }
+    
+    // 应用扫描线效果
+    color.rgb *= scanline;
+    
+    // ========== 5. 额外增加细微的噪点，增强故障复古感 ==========
+    float grain = 1.0;
+    if (glitchFactor > 0.1) {
+      grain = 0.95 + 0.1 * noise(vec2(uv * 800.0 + cc_time.x * 50.0));
+      color.rgb *= grain;
+    }
+    
+    // 最终输出，保持原始透明度
+    return vec4(color, alpha);
+  }
+}%
+
+
+
+
+
+
