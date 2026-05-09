@@ -17,8 +17,10 @@ public class TileGenerate
     private void RoomGenerate(int x, int y)
     {
         int width = Random.Range(14, 20);
-        int height = Random.Range(14, 20); 
-        map[new Vector2Int(x, y)] = new Room(new RectInt(new Vector2Int(x * zoom - width / 2, y * zoom - height / 2), new Vector2Int(width, height)));
+        int height = Random.Range(14, 20);
+        Room room = new Room(new RectInt(new Vector2Int(x * zoom - width / 2, y * zoom - height / 2), new Vector2Int(width, height)));
+        room.gridPosition = new Vector2Int(x, y);
+        map[new Vector2Int(x, y)] = room;
     }
     private void CorridorGenerate(Room room1, Room room2)
     {
@@ -70,6 +72,10 @@ public class TileGenerate
             Mathf.Max(2, Mathf.Abs(door1.x - door2.x)), Mathf.Max(2, Mathf.Abs(door1.y - door2.y))
         );
         map[new Vector2Int((center1.x + center2.x) / zoom / 2, (center1.y + center2.y) / zoom / 2)] =new Corridor(corridorRect);
+        if (!room1.neighbors.Contains(room2.gridPosition))
+            room1.neighbors.Add(room2.gridPosition);
+        if (!room2.neighbors.Contains(room1.gridPosition))
+            room2.neighbors.Add(room1.gridPosition);
     }
     public Dictionary<Vector2Int, Space> Mapgenerate(int roomCount)
     {
@@ -147,6 +153,74 @@ public class TileGenerate
                 }
             }
         }
+        AssignRoomTypes();
         return map;
+    }
+    private void AssignRoomTypes()
+    {
+        var rooms = map.Values.OfType<Room>().ToList();
+        if (rooms.Count == 0) return;
+
+        Room startRoom = map[Vector2Int.zero] as Room;
+        if (startRoom == null) return;
+
+        // BFS 从起点计算每个房间的距离
+        Dictionary<Vector2Int, int> distance = new();
+        Queue<Room> queue = new();
+        queue.Enqueue(startRoom);
+        distance[startRoom.gridPosition] = 0;
+        while (queue.Count > 0)
+        {
+            Room current = queue.Dequeue();
+            foreach (Vector2Int neighborPos in current.neighbors)
+            {
+                if (!distance.ContainsKey(neighborPos) && map[neighborPos] is Room neighbor)
+                {
+                    distance[neighborPos] = distance[current.gridPosition] + 1;
+                    queue.Enqueue(neighbor);
+                }
+            }
+        }
+
+        startRoom.roomType = RoomType.Normal;
+
+        if (rooms.Count < 5)
+        {
+            // 小地图：最远的做 Boss，其余 Normal
+            Room furthest = rooms.OrderByDescending(r => distance.GetValueOrDefault(r.gridPosition, 0)).First();
+            furthest.roomType = RoomType.Boss;
+            return;
+        }
+
+        int maxDist = distance.Values.Max();
+
+        // Tier 1: Boss — BFS 最远的房间
+        Room bossRoom = rooms.Where(r => distance.ContainsKey(r.gridPosition) && distance[r.gridPosition] == maxDist)
+            .OrderBy(_ => Random.value).First();
+        bossRoom.roomType = RoomType.Boss;
+
+        // Tier 2: 死胡同房间（排除起点和 Boss）
+        var deadEnds = rooms.Where(r => r.neighbors.Count <= 1 && r != startRoom && r != bossRoom)
+            .OrderBy(_ => Random.value).ToList();
+
+        // Tier 3: 宝箱房间从死胡同中选 1-2 个
+        int treasureCount = Mathf.Min(deadEnds.Count, Random.Range(1, 3));
+        for (int i = 0; i < treasureCount; i++)
+            deadEnds[i].roomType = RoomType.Treasure;
+
+        // Tier 4: 事件房间从中等距离房间中选 2-3 个
+        var eventCandidates = rooms.Where(r => r.roomType == RoomType.Normal && r != startRoom && r != bossRoom)
+            .OrderBy(_ => Random.value).ToList();
+        int eventCount = Mathf.Min(eventCandidates.Count, Random.Range(2, 4));
+        for (int i = 0; i < eventCount; i++)
+            eventCandidates[i].roomType = RoomType.Event;
+
+        // Tier 5: 精英房间从中等距离中选 2-3 个
+        var eliteCandidates = rooms.Where(r => r.roomType == RoomType.Normal && r != startRoom)
+            .OrderBy(r => r == bossRoom ? int.MaxValue : Mathf.Abs(distance.GetValueOrDefault(r.gridPosition, 0) - maxDist / 2))
+            .ToList();
+        int eliteCount = Mathf.Min(eliteCandidates.Count, Random.Range(2, 4));
+        for (int i = 0; i < eliteCount; i++)
+            eliteCandidates[i].roomType = RoomType.Elite;
     }
 }

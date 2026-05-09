@@ -6,8 +6,9 @@ public enum RoomType
 {
     Normal,
     Boss,
+    Elite,
     Treasure,
-    Shop
+    Event
 }
 public class Room : Space
 {
@@ -18,6 +19,10 @@ public class Room : Space
     public Vector2Int centerposition;
     public List<Vector2Int> doors = new();
     public RectInt rect;
+    public Vector2Int gridPosition;
+    public List<Vector2Int> neighbors = new();
+    public bool IsDeadEnd => neighbors.Count <= 1;
+    public bool IsStartRoom => gridPosition == Vector2Int.zero;
     public Room(RectInt rect)
     {
         this.size = new Vector2Int(rect.width, rect.height);
